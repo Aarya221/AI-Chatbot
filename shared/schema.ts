@@ -1,18 +1,28 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
-import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+export const messageSchema = z.object({
+  id: z.string(),
+  role: z.enum(["user", "assistant"]),
+  content: z.string(),
+  timestamp: z.number(),
+  feedback: z.enum(["positive", "negative"]).optional(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export const conversationSchema = z.object({
+  id: z.string(),
+  messages: z.array(messageSchema),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+export const sendMessageSchema = z.object({
+  message: z.string().min(1, "Message cannot be empty").max(4000, "Message is too long"),
+});
+
+export const feedbackSchema = z.object({
+  messageId: z.string(),
+  feedback: z.enum(["positive", "negative"]),
+});
+
+export type Message = z.infer<typeof messageSchema>;
+export type Conversation = z.infer<typeof conversationSchema>;
+export type SendMessage = z.infer<typeof sendMessageSchema>;
+export type Feedback = z.infer<typeof feedbackSchema>;
