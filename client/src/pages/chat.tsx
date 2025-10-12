@@ -13,6 +13,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [promptToSend, setPromptToSend] = useState<string>("");
+  const [pendingUserMessage, setPendingUserMessage] = useState<Message | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
@@ -22,26 +23,57 @@ export default function Chat() {
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages]);
+  }, [messages, pendingUserMessage]);
 
   const sendMessageMutation = useMutation({
     mutationFn: async (message: string) => {
+      console.log("Sending message:", message);
       const userMessage: Message = {
         id: `user-${Date.now()}`,
         role: "user",
         content: message,
         timestamp: Date.now(),
       };
-      
-      setMessages(prev => [...prev, userMessage]);
 
-      const response = await apiRequest("POST", "/api/chat", { message });
-      return response as unknown as { message: Message };
+      setPendingUserMessage(userMessage);
+      console.log("Set pending user message:", userMessage);
+
+      try {
+        const response = await apiRequest("POST", "/api/chat", { message });
+        console.log("Received API response:", response);
+        const data = response as unknown as { message: Message };
+        
+        if (!data || !data.message || !data.message.id || !data.message.role || !data.message.content) {
+          console.error("Invalid API response structure:", response);
+          throw new Error("Invalid response from server");
+        }
+        
+        console.log("Returning data:", { userMessage, assistantMessage: data.message });
+        return {
+          userMessage,
+          assistantMessage: data.message
+        };
+      } catch (error) {
+        console.error("Error in mutationFn:", error);
+        throw error;
+      }
     },
     onSuccess: (data) => {
-      setMessages(prev => [...prev, data.message]);
+      console.log("onSuccess called with data:", data);
+      setPendingUserMessage(null);
+      if (data.userMessage && data.assistantMessage) {
+        setMessages(prev => {
+          const newMessages = [...prev, data.userMessage, data.assistantMessage];
+          console.log("Updating messages, prev:", prev, "new:", newMessages);
+          return newMessages;
+        });
+      } else {
+        console.error("Missing user or assistant message in onSuccess data:", data);
+      }
     },
     onError: (error: Error) => {
+      console.error("onError called with:", error);
+      setPendingUserMessage(null);
       toast({
         title: "Error",
         description: error.message || "Failed to send message. Please try again.",
@@ -105,17 +137,23 @@ export default function Chat() {
 
       <main className="flex-1 overflow-y-auto scroll-smooth">
         <div className="mx-auto max-w-4xl px-4 md:px-6 py-6">
-          {messages.length === 0 ? (
+          {messages.length === 0 && !pendingUserMessage ? (
             <EmptyState onPromptClick={handlePromptClick} />
           ) : (
             <div className="space-y-6">
-              {messages.map((message) => (
+              {messages.filter(Boolean).map((message) => (
                 <MessageBubble
                   key={message.id}
                   message={message}
                   onFeedback={message.role === "assistant" ? handleFeedback : undefined}
                 />
               ))}
+              {pendingUserMessage && (
+                <MessageBubble
+                  key={pendingUserMessage.id}
+                  message={pendingUserMessage}
+                />
+              )}
               {sendMessageMutation.isPending && <TypingIndicator />}
             </div>
           )}
