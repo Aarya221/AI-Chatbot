@@ -36,7 +36,7 @@ export default function Chat() {
       setMessages(prev => [...prev, userMessage]);
 
       const response = await apiRequest("POST", "/api/chat", { message });
-      return response as { message: Message };
+      return response as unknown as { message: Message };
     },
     onSuccess: (data) => {
       setMessages(prev => [...prev, data.message]);
