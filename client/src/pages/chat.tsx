@@ -27,7 +27,6 @@ export default function Chat() {
 
   const sendMessageMutation = useMutation({
     mutationFn: async (message: string) => {
-      console.log("Sending message:", message);
       const userMessage: Message = {
         id: `user-${Date.now()}`,
         role: "user",
@@ -36,43 +35,26 @@ export default function Chat() {
       };
 
       setPendingUserMessage(userMessage);
-      console.log("Set pending user message:", userMessage);
 
-      try {
-        const response = await apiRequest("POST", "/api/chat", { message });
-        console.log("Received API response:", response);
-        const data = response as unknown as { message: Message };
-        
-        if (!data || !data.message || !data.message.id || !data.message.role || !data.message.content) {
-          console.error("Invalid API response structure:", response);
-          throw new Error("Invalid response from server");
-        }
-        
-        console.log("Returning data:", { userMessage, assistantMessage: data.message });
-        return {
-          userMessage,
-          assistantMessage: data.message
-        };
-      } catch (error) {
-        console.error("Error in mutationFn:", error);
-        throw error;
+      const response = await apiRequest("POST", "/api/chat", { message });
+      const data = await response.json();
+      
+      if (!data || !data.message || !data.message.id || !data.message.role || !data.message.content) {
+        throw new Error("Invalid response from server");
       }
+      
+      return {
+        userMessage,
+        assistantMessage: data.message
+      };
     },
     onSuccess: (data) => {
-      console.log("onSuccess called with data:", data);
       setPendingUserMessage(null);
       if (data.userMessage && data.assistantMessage) {
-        setMessages(prev => {
-          const newMessages = [...prev, data.userMessage, data.assistantMessage];
-          console.log("Updating messages, prev:", prev, "new:", newMessages);
-          return newMessages;
-        });
-      } else {
-        console.error("Missing user or assistant message in onSuccess data:", data);
+        setMessages(prev => [...prev, data.userMessage, data.assistantMessage]);
       }
     },
     onError: (error: Error) => {
-      console.error("onError called with:", error);
       setPendingUserMessage(null);
       toast({
         title: "Error",
@@ -84,7 +66,8 @@ export default function Chat() {
 
   const feedbackMutation = useMutation({
     mutationFn: async ({ messageId, feedback }: { messageId: string; feedback: "positive" | "negative" }) => {
-      await apiRequest("POST", "/api/feedback", { messageId, feedback });
+      const response = await apiRequest("POST", "/api/feedback", { messageId, feedback });
+      await response.json();
       return { messageId, feedback };
     },
     onSuccess: ({ messageId, feedback }) => {
